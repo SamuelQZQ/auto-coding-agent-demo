@@ -1,40 +1,22 @@
-import { Header } from "@/components/layout/Header";
+import Link from "next/link";
 import { CreateProjectForm } from "@/components/project/CreateProjectForm";
-import { createClient } from "@/lib/supabase/server";
-import { redirect } from "next/navigation";
 
-export default async function CreatePage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  // This page is protected by middleware, but we also check here for safety
-  if (!user) {
-    redirect("/login");
-  }
-
+export default function CreatePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50 dark:bg-zinc-950">
-      <Header user={user} />
-      <main className="flex flex-1 flex-col px-4 py-8">
-        <div className="mx-auto w-full max-w-3xl">
-          {/* Header */}
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-zinc-900 dark:text-zinc-100">
-              创建新项目
-            </h1>
-            <p className="mt-2 text-zinc-600 dark:text-zinc-400">
-              输入您的故事，选择风格，AI 将为您生成精美的视频
-            </p>
-          </div>
-
-          {/* Form */}
-          <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-            <CreateProjectForm />
-          </div>
+    <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-black dark:text-zinc-50">
+      <main className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-10">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold tracking-tight">创建项目</h1>
+          <Link
+            href="/projects"
+            className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+          >
+            返回列表
+          </Link>
         </div>
+        <CreateProjectForm />
       </main>
     </div>
   );
 }
+

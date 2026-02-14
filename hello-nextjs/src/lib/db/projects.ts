@@ -1,352 +1,89 @@
-/**
- * Project data access layer.
- * Handles CRUD operations for projects.
- */
+import { randomUUID } from "node:crypto";
+import { getDb } from "./sqlite";
+import type { Project, ProjectDetail, ProjectStage } from "./types";
 
-import { createClient } from "@/lib/supabase/server";
-import type {
-  Project,
-  ProjectInsert,
-  ProjectUpdate,
-  ProjectWithScenes,
-  project_stage,
-} from "@/types/database";
+export function createProject(input: {
+  title: string;
+  story: string;
+  style: string;
+}) {
+  const db = getDb();
+  const id = randomUUID();
 
-/**
- * Custom error class for project operations
- */
-export class ProjectError extends Error {
-  constructor(
-    message: string,
-    public code: "not_found" | "unauthorized" | "database_error"
-  ) {
-    super(message);
-    this.name = "ProjectError";
-  }
+  db.prepare(
+    "INSERT INTO projects (id, title, story, style, stage) VALUES (?, ?, ?, ?, 'draft')"
+  ).run(id, input.title, input.story, input.style);
+
+  return getProjectById(id);
 }
 
-/**
- * Create a new project
- * @param userId - The user ID who owns the project
- * @param title - Project title
- * @param story - Optional story content
- * @param style - Optional visual style
- * @returns The created project
- */
-export async function createProject(
-  userId: string,
-  title: string,
-  story?: string,
-  style?: string
-): Promise<Project> {
-  const supabase = await createClient();
-
-  const projectData: ProjectInsert = {
-    user_id: userId,
-    title,
-    story: story ?? null,
-    style: style ?? null,
-    stage: "draft",
-  };
-
-  const { data, error } = await supabase
-    .from("projects")
-    .insert(projectData)
-    .select()
-    .single();
-
-  if (error) {
-    console.error("Error creating project:", error);
-    throw new ProjectError("Failed to create project", "database_error");
-  }
-
-  return data;
+export function listProjects(input?: { limit?: number; offset?: number }) {
+  const db = getDb();
+  const limit = Math.min(Math.max(input?.limit ?? 20, 1), 100);
+  const offset = Math.max(input?.offset ?? 0, 0);
+  return db
+    .prepare(
+      "SELECT id, title, story, style, stage, created_at, updated_at FROM projects ORDER BY created_at DESC LIMIT ? OFFSET ?"
+    )
+    .all(limit, offset) as Project[];
 }
 
-/**
- * Get all projects for a user with pagination
- * @param userId - The user ID
- * @param options - Pagination options
- * @returns Array of projects and total count
- */
-export async function getProjects(
-  userId: string,
-  options: {
-    page?: number;
-    limit?: number;
-  } = {}
-): Promise<{ projects: Project[]; total: number }> {
-  const supabase = await createClient();
-  const page = options.page ?? 1;
-  const limit = options.limit ?? 20;
-  const offset = (page - 1) * limit;
+export function getProjectById(id: string) {
+  const db = getDb();
+  const project = db
+    .prepare(
+      "SELECT id, title, story, style, stage, created_at, updated_at FROM projects WHERE id = ?"
+    )
+    .get(id) as Project | undefined;
 
-  // Get projects with count
-  const { data, error, count } = await supabase
-    .from("projects")
-    .select("*", { count: "exact" })
-    .eq("user_id", userId)
-    .order("updated_at", { ascending: false })
-    .range(offset, offset + limit - 1);
+  if (!project) return null;
 
-  if (error) {
-    console.error("Error fetching projects:", error);
-    throw new ProjectError("Failed to fetch projects", "database_error");
-  }
+  const scenes = db
+    .prepare(
+      "SELECT id, project_id, order_index, description, image_status, video_status, created_at FROM scenes WHERE project_id = ? ORDER BY order_index ASC"
+    )
+    .all(id) as Array<ProjectDetail["scenes"][number]>;
 
-  return {
-    projects: data ?? [],
-    total: count ?? 0,
-  };
-}
+  const getLatestImage = db.prepare(
+    "SELECT id, scene_id, url, width, height, version, created_at FROM images WHERE scene_id = ? ORDER BY version DESC LIMIT 1"
+  );
+  const getLatestVideo = db.prepare(
+    "SELECT id, scene_id, url, duration, task_id, version, created_at FROM videos WHERE scene_id = ? ORDER BY version DESC LIMIT 1"
+  );
 
-/**
- * Get a single project by ID with all scenes and media
- * @param projectId - The project ID
- * @param userId - The user ID (for authorization)
- * @returns Project with scenes and media
- */
-export async function getProjectById(
-  projectId: string,
-  userId: string
-): Promise<ProjectWithScenes> {
-  const supabase = await createClient();
-
-  // First get the project and verify ownership
-  const { data: project, error: projectError } = await supabase
-    .from("projects")
-    .select("*")
-    .eq("id", projectId)
-    .eq("user_id", userId)
-    .single();
-
-  if (projectError) {
-    if (projectError.code === "PGRST116") {
-      throw new ProjectError("Project not found", "not_found");
-    }
-    console.error("Error fetching project:", projectError);
-    throw new ProjectError("Failed to fetch project", "database_error");
-  }
-
-  // Get scenes for this project
-  const { data: scenes, error: scenesError } = await supabase
-    .from("scenes")
-    .select("*")
-    .eq("project_id", projectId)
-    .order("order_index", { ascending: true });
-
-  if (scenesError) {
-    console.error("Error fetching scenes:", scenesError);
-    throw new ProjectError("Failed to fetch project scenes", "database_error");
-  }
-
-  // Get images and videos for each scene
-  const sceneIds = scenes?.map((s) => s.id) ?? [];
-
-  const [imagesResult, videosResult] = await Promise.all([
-    sceneIds.length > 0
-      ? supabase.from("images").select("*").in("scene_id", sceneIds)
-      : { data: [], error: null },
-    sceneIds.length > 0
-      ? supabase.from("videos").select("*").in("scene_id", sceneIds)
-      : { data: [], error: null },
-  ]);
-
-  if (imagesResult.error) {
-    console.error("Error fetching images:", imagesResult.error);
-    throw new ProjectError("Failed to fetch project images", "database_error");
-  }
-
-  if (videosResult.error) {
-    console.error("Error fetching videos:", videosResult.error);
-    throw new ProjectError("Failed to fetch project videos", "database_error");
-  }
-
-  // Combine scenes with their media
-  const scenesWithMedia = (scenes ?? []).map((scene) => ({
-    ...scene,
-    images: (imagesResult.data ?? []).filter((img) => img.scene_id === scene.id),
-    videos: (videosResult.data ?? []).filter((vid) => vid.scene_id === scene.id),
+  const scenesWithMedia = scenes.map((s) => ({
+    ...s,
+    image: (getLatestImage.get(s.id) as ProjectDetail["scenes"][number]["image"]) ??
+      null,
+    video: (getLatestVideo.get(s.id) as ProjectDetail["scenes"][number]["video"]) ??
+      null,
   }));
 
-  return {
-    ...project,
-    scenes: scenesWithMedia,
-  };
+  return { ...project, scenes: scenesWithMedia } satisfies ProjectDetail;
 }
 
-/**
- * Update a project's basic info (title, story, style, stage)
- * @param projectId - The project ID
- * @param userId - The user ID (for authorization)
- * @param updates - The fields to update
- * @returns The updated project
- */
-export async function updateProject(
-  projectId: string,
-  userId: string,
-  updates: {
-    title?: string;
-    story?: string;
-    style?: string;
-    stage?: project_stage;
-  }
-): Promise<Project> {
-  const supabase = await createClient();
+export function updateProject(
+  id: string,
+  input: Partial<Pick<Project, "title" | "story" | "style">>
+) {
+  const db = getDb();
+  const current = getProjectById(id);
+  if (!current) return null;
 
-  // First verify ownership
-  const { data: existing, error: checkError } = await supabase
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
+  const title = input.title ?? current.title;
+  const story = input.story ?? current.story;
+  const style = input.style ?? current.style;
 
-  if (checkError) {
-    if (checkError.code === "PGRST116") {
-      throw new ProjectError("Project not found", "not_found");
-    }
-    console.error("Error checking project:", checkError);
-    throw new ProjectError("Failed to update project", "database_error");
-  }
+  db.prepare(
+    "UPDATE projects SET title = ?, story = ?, style = ?, updated_at = datetime('now') WHERE id = ?"
+  ).run(title, story, style, id);
 
-  if (existing.user_id !== userId) {
-    throw new ProjectError("Unauthorized to update this project", "unauthorized");
-  }
-
-  const updateData: ProjectUpdate = {
-    ...updates,
-    updated_at: new Date().toISOString(),
-  };
-
-  const { data, error } = await supabase
-    .from("projects")
-    .update(updateData)
-    .eq("id", projectId)
-    .select()
-    .single();
-
-  if (error) {
-    console.error("Error updating project:", error);
-    throw new ProjectError("Failed to update project", "database_error");
-  }
-
-  return data;
+  return getProjectById(id);
 }
 
-/**
- * Update a project's stage
- * @param projectId - The project ID
- * @param userId - The user ID (for authorization)
- * @param stage - The new stage
- * @returns The updated project
- */
-export async function updateProjectStage(
-  projectId: string,
-  userId: string,
-  stage: project_stage
-): Promise<Project> {
-  const supabase = await createClient();
-
-  // First verify ownership
-  const { data: existing, error: checkError } = await supabase
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
-
-  if (checkError) {
-    if (checkError.code === "PGRST116") {
-      throw new ProjectError("Project not found", "not_found");
-    }
-    console.error("Error checking project:", checkError);
-    throw new ProjectError("Failed to update project stage", "database_error");
-  }
-
-  if (existing.user_id !== userId) {
-    throw new ProjectError("Unauthorized to update this project", "unauthorized");
-  }
-
-  const { data, error } = await supabase
-    .from("projects")
-    .update({
-      stage,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", projectId)
-    .select()
-    .single();
-
-  if (error) {
-    console.error("Error updating project stage:", error);
-    throw new ProjectError("Failed to update project stage", "database_error");
-  }
-
-  return data;
-}
-
-/**
- * Delete a project and all its associated data
- * @param projectId - The project ID
- * @param userId - The user ID (for authorization)
- */
-export async function deleteProject(
-  projectId: string,
-  userId: string
-): Promise<void> {
-  const supabase = await createClient();
-
-  // First verify ownership
-  const { data: existing, error: checkError } = await supabase
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
-
-  if (checkError) {
-    if (checkError.code === "PGRST116") {
-      throw new ProjectError("Project not found", "not_found");
-    }
-    console.error("Error checking project:", checkError);
-    throw new ProjectError("Failed to delete project", "database_error");
-  }
-
-  if (existing.user_id !== userId) {
-    throw new ProjectError("Unauthorized to delete this project", "unauthorized");
-  }
-
-  // Delete the project (cascade will handle scenes, images, videos)
-  const { error } = await supabase
-    .from("projects")
-    .delete()
-    .eq("id", projectId);
-
-  if (error) {
-    console.error("Error deleting project:", error);
-    throw new ProjectError("Failed to delete project", "database_error");
-  }
-}
-
-/**
- * Check if a user owns a project
- * @param projectId - The project ID
- * @param userId - The user ID
- * @returns True if the user owns the project
- */
-export async function isProjectOwner(
-  projectId: string,
-  userId: string
-): Promise<boolean> {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
-
-  if (error) {
-    return false;
-  }
-
-  return data.user_id === userId;
+export function updateProjectStage(id: string, stage: ProjectStage) {
+  const db = getDb();
+  db.prepare(
+    "UPDATE projects SET stage = ?, updated_at = datetime('now') WHERE id = ?"
+  ).run(stage, id);
 }

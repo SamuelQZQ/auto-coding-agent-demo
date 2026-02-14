@@ -1,203 +1,70 @@
 # Progress Log
 
-## 2026-02-10 - Bug Fix: 视频/图片生成卡在"生成中"状态
-
-### 问题描述:
-用户报告视频一直显示"生成中"状态，无法完成。刷新页面后状态仍然显示"生成中"。
-
-### 根本原因:
-视频/图片生成的轮询机制运行在客户端。当用户导航离开页面、刷新页面或关闭浏览器时，轮询停止。即使 Volc Engine 已经完成生成任务，由于没有轮询检查状态，数据库中的 video_status/image_status 不会更新。
+## 2026-02-14 - 核心功能版重构与实现（最新）
 
 ### What was done:
-1. **components/scene/SceneVideoList.tsx**:
-   - 添加 useEffect 钩子，在组件加载时检查是否有 video_status === "processing" 的分镜
-   - 如果有，自动恢复这些视频的轮询
-
-2. **components/scene/SceneImageList.tsx**:
-   - 添加 useEffect 钩子，在组件加载时检查是否有 image_status === "processing" 的分镜
-   - 如果有，自动恢复这些图片的轮询
+- 二八法则精简：去登录/去 Supabase，数据库改为 SQLite
+- 更新 architecture.md 与 task.json 为核心功能版（7 个任务）
+- 初始化 hello-nextjs（Next.js App Router + TS + Tailwind）
+- 实现 SQLite 迁移与数据访问层（projects/scenes/images/videos）
+- 实现 AI 封装（智谱拆分镜 / 火山生图 / 火山生视频任务与查询）
+- 实现核心 API Routes 与核心页面（首页/创建/列表/详情）
+- 补齐全局 error/not-found/loading
 
 ### Testing:
-- ✅ npm run lint 通过
-- ✅ 手动调用视频任务状态 API 确认视频已生成并下载
-- ✅ 刷新页面后视频状态正确显示为"已完成"
+- ✅ hello-nextjs: npm run lint 通过
+- ✅ hello-nextjs: npm run build 通过
 
 ### Notes:
-- 此修复确保即使用户离开页面，下次回来时也会自动恢复轮询
-- 对于已经卡住的任务，页面加载时会自动检查并更新状态
-- 视频任务状态 API (`/api/generate/video/task/:taskId`) 会在检查时自动下载并保存视频
+- 外部模型调用需要配置 ZHIPU_API_KEY 与 VOLC_API_KEY
+- SQLite migration: hello-nextjs/data/migrations/001_init.sql
 
 ---
 
-## 2026-02-10 - Bug Fix: 确认所有图片/视频后不跳转到下一阶段
+## 历史记录（旧版本，仅供参考）
 
-### 问题描述:
-确认所有图片后没有跳转到第四步（视频生成阶段），确认所有视频后也没有跳转到完成状态。
-
-### 根本原因:
-`SceneImageList.tsx` 和 `SceneVideoList.tsx` 中的 `handleConfirmAll` 函数只更新了本地 React 状态，没有刷新页面来获取更新后的项目阶段。
+## 2026-02-14 - Task 2: SQLite 数据库 Schema
 
 ### What was done:
-1. **components/scene/SceneImageList.tsx**:
-   - 修改 `handleConfirmAll` 函数
-   - 确认成功后使用 `window.location.reload()` 刷新页面
-   - 移除 `finally` 块中的 `setIsConfirmingAll(false)`
-
-2. **components/scene/SceneVideoList.tsx**:
-   - 同样修改 `handleConfirmAll` 函数
-   - 确认成功后刷新页面
-
-### Testing:
-- ✅ npm run lint 通过
-
-### Notes:
-- 与之前修复的 `SceneDescriptionList.tsx` 问题相同
-- 所有三个阶段的"确认全部"按钮现在都会在成功后刷新页面
-- 页面刷新确保服务端渲染的内容反映最新的项目阶段
-
----
-
-## 2026-02-10 - Bug Fix: 强制使用 dark mode
-
-### 问题描述:
-应用有时候显示 light mode，有时候显示 dark mode，用户希望固定使用 dark mode。
-
-### 根本原因:
-`layout.tsx` 中的 `<html>` 元素没有设置 `className="dark"`，导致 Tailwind CSS 的 dark mode 不稳定。
-
-### What was done:
-- 修改 `app/layout.tsx` 中的 `<html>` 元素
-- 添加 `className="dark"` 属性
-- 确保应用始终使用深色模式
-
-### Testing:
-- ✅ npm run lint 通过
-- ✅ 浏览器测试确认深色模式固定
-
-### Notes:
-- Tailwind CSS 使用 class 策略进行 dark mode 切换
-- 在 html 元素上设置 `class="dark"` 会强制所有页面使用深色模式
-
----
-
-## 2026-02-10 - Bug Fix: 确认所有分镜后不跳转到图片生成阶段
-
-### 问题描述:
-点击"确认所有分镜"后，页面没有跳转到第三步（图片生成阶段）。
-
-### 根本原因:
-`handleConfirmAll` 函数只更新了本地 React 状态，没有刷新页面来获取更新后的项目阶段。
-
-### What was done:
-- 修改 `SceneDescriptionList.tsx` 中的 `handleConfirmAll` 函数
-- 确认成功后使用 `window.location.reload()` 刷新页面
-- 移除 `finally` 块中的 `setIsConfirmingAll(false)`（页面会刷新，不需要重置状态）
-
-### Testing:
-- ✅ 点击"确认所有分镜"后页面刷新
-- ✅ 阶段指示器正确显示当前阶段（图片）
-- ✅ 页面内容切换到图片生成界面
-
----
-
-## 2026-02-10 - Bug Fix: "生成分镜"按钮无响应
-
-### 问题描述:
-新建项目后点击"生成分镜"按钮没有任何反应。
-
-### 根本原因:
-项目详情页是服务端组件，"生成分镜"按钮是普通 HTML button，没有 onClick 事件处理。
-
-### What was done:
-1. **components/scene/DraftStageView.tsx** - 创建客户端组件:
-   - 添加 onClick 事件处理调用 `/api/generate/scenes` API
-   - 显示加载状态 ("生成中...")
-   - 错误处理和显示
-   - 生成成功后刷新页面
-
-2. **app/projects/[id]/page.tsx** - 更新导入和使用新组件
-
-### Testing:
-- ✅ npm run lint 通过
-- ✅ 浏览器测试通过：
-  - 点击"生成分镜"按钮后显示"生成中..."
-  - 生成成功后页面刷新显示分镜列表
-  - 6个分镜描述正确生成
-
-### Notes:
-- DraftStageView 是客户端组件（"use client"）
-- 生成完成后使用 window.location.reload() 刷新页面
-
----
-
-## 2026-02-10 - Bug Fix: 视频生成轮询机制修复
-
-### 问题描述:
-视频生成 API 调用成功，但视频状态一直显示"生成中"，无法完成。
-
-### 根本原因:
-1. 视频生成 API 使用公共 URL 传递给火山引擎，但 Storage bucket 是私有的，导致火山引擎无法访问图片
-2. 前端轮询只检查数据库状态，没有调用视频任务状态 API 来检查火山引擎任务状态并下载视频
-
-### What was done:
-1. **app/api/generate/video/scene/[sceneId]/route.ts**:
-   - 使用 `getSignedUrl()` 生成签名 URL 传递给火山引擎
-   - 确保火山引擎可以访问私有 bucket 中的图片
-
-2. **app/api/generate/videos/route.ts**:
-   - 同样使用 `getSignedUrl()` 替代公共 URL
-
-3. **components/scene/SceneVideoList.tsx**:
-   - 修改 `handleGenerateVideo` 捕获 API 返回的 taskId 和 videoId
-   - 修改 `pollForVideoCompletion` 调用视频任务状态 API:
-     - GET /api/generate/video/task/{taskId}?sceneId=...&projectId=...&videoId=...
-   - 修改 `handleGenerateAll` 使用批量 API 返回的任务 ID 进行轮询
+- 新增 SQLite 迁移文件，定义 projects/scenes/images/videos 表结构与索引
 
 ### Testing:
 - ✅ npm run lint 通过
 - ✅ npm run build 通过
-- ✅ 浏览器测试确认：
-  - 视频生成 API 调用成功
-  - 轮询正确调用视频任务状态 API
-  - 网络请求格式正确
 
 ### Notes:
-- 火山引擎视频生成通常需要 3-5 分钟
-- 轮询间隔 5 秒，最大等待 10 分钟
-- 视频生成完成后自动下载并上传到 Storage
+- SQLite migration 位于 hello-nextjs/data/migrations/001_init.sql
 
 ---
 
-## 2026-02-10 - Bug Fix: Storage 签名 URL 修复
-
-### 问题描述:
-用户报告生成的图片在网页上显示失败，网络请求返回 400 错误。
-
-### 根本原因:
-- Supabase Storage bucket `project-media` 被设置为私有 (`public: false`)
-- 代码使用 `getPublicUrl()` 获取图片 URL，这只适用于公开 bucket
-- 私有 bucket 需要使用签名 URL (`createSignedUrl()`)
+## 2026-02-14 - Task 1: 项目基础配置（去认证）
 
 ### What was done:
-1. **lib/db/media.ts** - 添加签名 URL 函数:
-   - `getSignedUrl()` - 为单个文件生成签名 URL
-   - `getSignedUrls()` - 批量生成签名 URL
-   - 更新 `uploadFile()` 返回签名 URL 而非公开 URL
+- 初始化 hello-nextjs 项目用于核心功能开发
+- 添加 clsx 与 tailwind-merge 依赖
+- 添加 src/lib/utils.ts 工具函数
+- 添加 .env.local 模板（SQLite 与 AI Key）
 
-2. **app/api/storage/signed-urls/route.ts** - 创建新 API 端点:
-   - POST /api/storage/signed-urls - 批量获取签名 URL
-   - 验证用户身份和路径所有权
+### Testing:
+- ✅ npm run lint 通过
+- ✅ npm run build 通过
 
-3. **hooks/useSignedUrls.ts** - 创建 React Hook:
-   - `useSignedUrls()` - 批量获取签名 URL
-   - `useSignedUrl()` - 获取单个签名 URL
-   - 自动刷新即将过期的 URL
+### Notes:
+- 已切换为核心功能版基础配置
 
-4. **更新组件使用签名 URL**:
-   - SceneImageCard.tsx - 添加 `signedUrl` prop
-   - SceneImageList.tsx - 使用 `useSignedUrls` hook
-   - SceneVideoCard.tsx - 添加 `signedImageUrl` 和 `signedVideoUrl` props
-   - SceneVideoList.tsx - 使用 `useSignedUrls` hook
+---
+
+## 2026-02-14 - 体系简化与文档同步
+
+### What was done:
+- 依据核心功能版重写 task.json 的任务列表
+- 更新 architecture.md 去掉认证与 Supabase，改为 SQLite 与最小流程
+
+### Testing:
+- 未运行（仅文档与计划调整）
+
+### Notes:
+- 后续实现以核心任务为准，先完成端到端自动生成
    - CompletedProjectView.tsx - 使用 `useSignedUrls` hook
    - lib/db/projects-list.ts - 服务端获取签名 URL 用于项目预览图
 
@@ -1260,7 +1127,7 @@ Task 4 (用户认证 - 登录页面) 被错误地标记为完成，原因：
 - 任务列表经用户确认
 
 ### Notes:
-- 技术栈：Next.js 14+, Supabase (Auth + DB + Storage), 智谱AI GLM-4.7, 火山引擎 Seedream/Seedance
+- 技术栈：Next.js 14+, Supabase (Auth + DB + Storage), 智谱AI glm-4.5-air, 火山引擎 Seedream/Seedance
 - 用户确认流程是核心特性，每个阶段都可以重新生成
 - 数据库字段包含确认状态：description_confirmed, image_confirmed, video_confirmed
 - 项目阶段：draft → scenes → images → videos → completed
