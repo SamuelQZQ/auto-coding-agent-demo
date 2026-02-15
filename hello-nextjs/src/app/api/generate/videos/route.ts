@@ -6,8 +6,9 @@ import { createVideoTask } from "@/lib/ai/volc-video";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const body = (await req.json()) as { projectId?: string };
+  const body = (await req.json()) as { projectId?: string; sceneId?: string };
   const projectId = (body.projectId ?? "").trim();
+  const sceneId = (body.sceneId ?? "").trim();
   if (!projectId) {
     return NextResponse.json(
       { error: { message: "projectId 不能为空" } },
@@ -29,7 +30,15 @@ export async function POST(req: Request) {
     error?: string;
   }> = [];
 
-  for (const scene of project.scenes) {
+  const targetScenes = sceneId
+    ? project.scenes.filter((s) => s.id === sceneId)
+    : project.scenes;
+
+  if (sceneId && targetScenes.length === 0) {
+    return NextResponse.json({ error: { message: "sceneId 不存在" } }, { status: 404 });
+  }
+
+  for (const scene of targetScenes) {
     const imageUrl = scene.image?.url;
     if (!imageUrl) {
       results.push({
@@ -37,6 +46,11 @@ export async function POST(req: Request) {
         ok: false,
         error: "缺少图片，无法生成视频",
       });
+      continue;
+    }
+
+    if (scene.video_status === "processing" && scene.video?.task_id) {
+      results.push({ sceneId: scene.id, ok: true, taskId: scene.video.task_id });
       continue;
     }
 
@@ -53,4 +67,3 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ results });
 }
-

@@ -3,6 +3,7 @@ import { getVideoTaskStatus } from "@/lib/ai/volc-video";
 import { completeVideo, failVideo } from "@/lib/db/media";
 import { getSceneById } from "@/lib/db/scenes";
 import { getProjectById, updateProjectStage } from "@/lib/db/projects";
+import { saveRemoteVideoToPublic, shouldSaveVideosLocally } from "@/lib/media/local-video";
 
 export const runtime = "nodejs";
 
@@ -28,10 +29,22 @@ export async function GET(
     }
 
     if (status.status === "succeeded") {
+      let urlToSave = status.url;
+      if (shouldSaveVideosLocally()) {
+        try {
+          const saved = await saveRemoteVideoToPublic({
+            sceneId,
+            taskId,
+            remoteUrl: status.url,
+          });
+          urlToSave = saved.publicUrl;
+        } catch {}
+      }
+
       completeVideo({
         sceneId,
         taskId,
-        url: status.url,
+        url: urlToSave,
         duration: status.duration,
       });
 
@@ -43,7 +56,7 @@ export async function GET(
           if (allDone) updateProjectStage(project.id, "completed");
         }
       }
-      return NextResponse.json({ status });
+      return NextResponse.json({ status: { ...status, url: urlToSave } });
     }
 
     return NextResponse.json({ status });
@@ -52,4 +65,3 @@ export async function GET(
     return NextResponse.json({ error: { message } }, { status: 500 });
   }
 }
-

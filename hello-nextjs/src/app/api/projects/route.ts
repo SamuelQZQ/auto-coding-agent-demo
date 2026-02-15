@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     };
     const title = (body.title ?? "").trim() || "未命名项目";
     const story = (body.story ?? "").trim();
-    const style = (body.style ?? "").trim() || "anime";
+    const style = (body.style ?? "").trim() || "日本动漫风格";
 
     if (!story) {
       return NextResponse.json(
@@ -39,4 +39,3 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: { message } }, { status: 500 });
   }
 }
-

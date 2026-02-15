@@ -10,7 +10,17 @@ type CreateProjectResponse =
 
 const styles = [
   { id: "anime", name: "动漫风格", desc: "日本动漫风格" },
+  {
+    id: "xianxia",
+    name: "古风仙侠",
+    desc: "古风仙侠风格，类似《凡人修仙传》动画，细节丰富，光影细腻",
+  },
   { id: "realistic", name: "写实风格", desc: "真实照片质感" },
+  {
+    id: "modern_city",
+    name: "现代都市",
+    desc: "现代都市风格，逼真，漂亮似刘亦菲，帅气如胡歌",
+  },
   { id: "watercolor", name: "水彩风格", desc: "水彩画效果" },
   { id: "oil_painting", name: "油画风格", desc: "古典油画质感" },
   { id: "3d", name: "3D渲染", desc: "三维渲染风格" },
@@ -22,7 +32,7 @@ export function CreateProjectForm() {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [story, setStory] = useState("");
-  const [style, setStyle] = useState(styles[0]?.id ?? "anime");
+  const [style, setStyle] = useState(styles[0]?.desc ?? "日本动漫风格");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,10 +98,10 @@ export function CreateProjectForm() {
             <button
               key={s.id}
               type="button"
-              onClick={() => setStyle(s.id)}
+              onClick={() => setStyle(s.desc)}
               className={cn(
                 "rounded-lg border p-3 text-left transition-colors",
-                style === s.id
+                style === s.desc
                   ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-900"
                   : "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900"
               )}
@@ -100,7 +110,9 @@ export function CreateProjectForm() {
               <div
                 className={cn(
                   "mt-1 text-xs",
-                  style === s.id ? "text-white/80 dark:text-zinc-700" : "text-zinc-500 dark:text-zinc-400"
+                  style === s.desc
+                    ? "text-white/80 dark:text-zinc-700"
+                    : "text-zinc-500 dark:text-zinc-400"
                 )}
               >
                 {s.desc}

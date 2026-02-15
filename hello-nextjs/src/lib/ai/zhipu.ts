@@ -24,6 +24,7 @@ export async function storyToScenes(input: {
   count?: number;
 }): Promise<ZhipuScenesResponse> {
   const apiKey = requiredEnv("ZHIPU_API_KEY");
+  const model = process.env.ZHIPU_MODEL ?? "glm-4.5-air";
   const count = Math.min(Math.max(input.count ?? 6, 1), 20);
 
   const system = [
@@ -42,7 +43,7 @@ export async function storyToScenes(input: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "glm-4.5-air",
+      model,
       messages: [
         { role: "system", content: system },
         { role: "user", content: input.story },

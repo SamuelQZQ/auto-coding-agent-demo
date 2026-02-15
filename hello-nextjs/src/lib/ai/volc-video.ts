@@ -16,6 +16,13 @@ function asRecord(v: unknown): Record<string, unknown> | null {
   return v as Record<string, unknown>;
 }
 
+function asRecordOrFirst(v: unknown): Record<string, unknown> | null {
+  const r = asRecord(v);
+  if (r) return r;
+  if (Array.isArray(v) && v.length > 0) return asRecord(v[0]);
+  return null;
+}
+
 function getString(obj: Record<string, unknown> | null, key: string) {
   const v = obj?.[key];
   return typeof v === "string" ? v : undefined;
@@ -26,6 +33,22 @@ function getNumber(obj: Record<string, unknown> | null, key: string) {
   return typeof v === "number" ? v : undefined;
 }
 
+function getStatusString(data: Record<string, unknown> | null) {
+  const raw = data?.status;
+  if (typeof raw === "string") return raw;
+  const obj = asRecord(raw);
+  return getString(obj, "status") ?? getString(obj, "state") ?? "";
+}
+
+function normalizeVideoModel(model: string) {
+  const trimmed = model.trim();
+  const lowered = trimmed.toLowerCase();
+  if (lowered === "doubao-seedance-1.0-pro-fast") {
+    return "doubao-seedance-1-0-pro-fast-251015";
+  }
+  return trimmed;
+}
+
 export async function createVideoTask(input: {
   prompt: string;
   imageUrl: string;
@@ -33,8 +56,9 @@ export async function createVideoTask(input: {
   duration?: number;
 }): Promise<VolcVideoTask> {
   const apiKey = requiredEnv("VOLC_API_KEY");
-  const model =
-    input.model ?? process.env.VOLC_VIDEO_MODEL ?? "Doubao-Seedance-1.0-pro-fast";
+  const model = normalizeVideoModel(
+    input.model ?? process.env.VOLC_VIDEO_MODEL ?? "doubao-seedance-1-0-pro-fast-251015"
+  );
   const duration = input.duration ?? 5;
 
   const res = await fetch(createEndpoint, {
@@ -85,10 +109,11 @@ export async function getVideoTaskStatus(taskId: string): Promise<VolcVideoStatu
   const raw = (await res.json()) as unknown;
   const data = asRecord(raw);
 
-  const status = (getString(data, "status") ?? "").toLowerCase();
-  const output = asRecord(data?.output);
-  const result = asRecord(data?.result);
-  const dataField = asRecord(data?.data);
+  const status = getStatusString(data).toLowerCase();
+  const output = asRecordOrFirst(data?.output);
+  const result = asRecordOrFirst(data?.result);
+  const dataField = asRecordOrFirst(data?.data);
+  const content = asRecordOrFirst(data?.content);
 
   const url =
     getString(output, "url") ??
@@ -96,7 +121,11 @@ export async function getVideoTaskStatus(taskId: string): Promise<VolcVideoStatu
     getString(result, "url") ??
     getString(result, "video_url") ??
     getString(dataField, "url") ??
-    getString(dataField, "video_url");
+    getString(dataField, "video_url") ??
+    getString(content, "url") ??
+    getString(content, "file_url") ??
+    getString(content, "download_url") ??
+    getString(content, "video_url");
 
   const duration =
     getNumber(output, "duration") ??
@@ -112,7 +141,14 @@ export async function getVideoTaskStatus(taskId: string): Promise<VolcVideoStatu
     return { status: "failed", error };
   }
 
-  if (url && (status.includes("success") || status.includes("succeed") || status === "completed")) {
+  if (
+    url &&
+    (status === "" ||
+      status.includes("success") ||
+      status.includes("succeed") ||
+      status === "completed" ||
+      status === "done")
+  ) {
     return { status: "succeeded", url, duration };
   }
 
