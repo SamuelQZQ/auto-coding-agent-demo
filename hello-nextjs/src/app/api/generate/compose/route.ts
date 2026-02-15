@@ -98,6 +98,7 @@ export async function POST(req: Request) {
     ensureDir(exportDir);
     const outFileName = `${projectId}.mp4`;
     const outFilePath = path.join(exportDir, outFileName);
+    const outTmpPath = path.join(exportDir, `${projectId}.tmp.mp4`);
     const outPublicUrl = `/generated/exports/${outFileName}`;
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "hello-nextjs-"));
@@ -105,8 +106,10 @@ export async function POST(req: Request) {
     const listContent = localPaths.map((p) => `file '${p.replaceAll("'", "\\'")}'`).join("\n");
     fs.writeFileSync(listFile, listContent, "utf8");
 
+    if (fs.existsSync(outTmpPath)) fs.unlinkSync(outTmpPath);
+
     try {
-      await runFfmpeg(["-y", "-f", "concat", "-safe", "0", "-i", listFile, "-c", "copy", outFilePath]);
+      await runFfmpeg(["-y", "-f", "concat", "-safe", "0", "-i", listFile, "-c", "copy", outTmpPath]);
     } catch {
       await runFfmpeg([
         "-y",
@@ -130,9 +133,12 @@ export async function POST(req: Request) {
         "128k",
         "-movflags",
         "+faststart",
-        outFilePath,
+        outTmpPath,
       ]);
     }
+
+    if (fs.existsSync(outFilePath)) fs.unlinkSync(outFilePath);
+    fs.renameSync(outTmpPath, outFilePath);
 
     return NextResponse.json({
       ok: true,
@@ -145,4 +151,3 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: { message } }, { status: 500 });
   }
 }
-
