@@ -3,8 +3,10 @@
 > Scaffold a Notion-integrated autonomous AI agent workflow into any project — for **Claude Code**, **Gemini CLI**, or **GitHub Copilot**.
 
 ```bash
-npx create-notion-agent
+npx github:Brendon20011007/auto-coding-agent
 ```
+
+> **Note:** The package is not yet published to the npm registry. Use the GitHub install command above until an npm publish is done.
 
 ---
 
@@ -26,7 +28,7 @@ The workflow was built and validated over a 10-hour unattended coding session th
 ### 1. Run the installer
 
 ```bash
-npx create-notion-agent
+npx github:Brendon20011007/auto-coding-agent
 ```
 
 You will be prompted for:
@@ -296,7 +298,7 @@ claude mcp add github -- npx -y @modelcontextprotocol/server-github
 
 ## Project Structure Reference
 
-After running `npx create-notion-agent` with all three CLI targets selected:
+After running `npx github:Brendon20011007/auto-coding-agent` with all three CLI targets selected:
 
 ```
 your-project/

@@ -13,6 +13,10 @@
   "engines": {
     "node": ">=16"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Brendon20011007/auto-coding-agent.git"
+  },
   "license": "MIT",
   "keywords": [
     "claude",
